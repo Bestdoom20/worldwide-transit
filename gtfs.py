@@ -6,6 +6,9 @@ import argparse, csv, io, os, re, sys, time, unicodedata, urllib.request, zipfil
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from transit import DATE, TIME  # noqa: E402  same folder: shared argument checks
+
 CATALOG = 'https://share.mobilitydata.org/catalogs-csv'  # ~2,000 live GTFS feeds with coverage boxes, no key
 CACHE = os.path.expanduser('~/.cache/worldwide-transit')
 UA = 'worldwide-transit-skill/2.1'
@@ -225,10 +228,10 @@ def main():
     for name in ('next', 'trip'):
         c = sub.add_parser(name); c.add_argument('feed'); c.add_argument('stop')
         if name == 'trip':
-            c.add_argument('to'); c.add_argument('--arrive-by', metavar='HH:MM')
+            c.add_argument('to'); c.add_argument('--arrive-by', type=TIME, metavar='HH:MM')
         else:
             c.add_argument('--route')
-        c.add_argument('--at', metavar='HH:MM'); c.add_argument('--date', metavar='YYYY-MM-DD'); c.add_argument('-n', type=int, default=8)
+        c.add_argument('--at', type=TIME, metavar='HH:MM'); c.add_argument('--date', type=DATE, metavar='YYYY-MM-DD'); c.add_argument('-n', type=int, default=8)
     a = p.parse_args()
     if a.cmd == 'feeds':
         return print('\n'.join(label(r) for r in find_feeds(catalog(), a.query)[:30]) or 'no live feed matches')

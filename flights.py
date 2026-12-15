@@ -77,14 +77,12 @@ def fetch(legs, trip, a):
         sys.exit(f'Google Flights returned HTTP {e.code}. Wait a minute and try again; if it persists the format changed.')
     except urllib.error.URLError as e:
         sys.exit(f'Cannot reach google.com ({e.reason}).')
-    if 'ErrorResponse' in text[:3000]:
-        return None  # throttled, not "no flights"
-    data = inner(text)
-    return parse(data) if data else []
+    data = None if 'ErrorResponse' in text[:3000] else inner(text)
+    return None if data is None else parse(data)  # no payload means Google refused, not "no flights"
 
 
 def search(legs, trip, a, tries=4):
-    """Google throttles bursts with an error page (code 13); back off 2, 4, 8 s and ask again.
+    """Google refuses with an error code instead of results (13: throttled, 9: blocked); back off 2, 4, 8 s and ask again.
     Returns [] for a real "no flights" answer, None if Google kept refusing."""
     for i in range(tries):
         rows = fetch(legs, trip, a)
@@ -104,16 +102,27 @@ def link(legs, ret=None):
 
 
 def show(rows, n, cur, adults):
-    for r in rows[:n]:
+    for r in (rows or [])[:n]:
         stops = len(r['legs']) - 1
         print(f"\n{cur} {r['price']:,.0f}{' total for ' + str(adults) if adults > 1 else ''}  {r['minutes'] // 60}h{r['minutes'] % 60:02d}m  "
               f"{'nonstop' if not stops else str(stops) + ' stop' + ('s' if stops > 1 else '')}")
         for l in r['legs']:
             print(f"    {l['flight']:8} {l['from']} {stamp(l['dep'])} -> {l['to']} {stamp(l['arr'])}")
     if rows is None:
-        print('Google Flights is refusing requests right now (rate limit). Wait a few minutes and ask again; this is not "no flights".')
+        print('BLOCKED: Google Flights refused the request, so there is no price to show. This is not "no flights". Use the link instead.')
     elif not rows:
         print('No priced flights found. Try nearby airports (e.g. YVR,YLW), another date, or --stops any.')
+
+
+def day(s):
+    """argparse type: a YYYY-MM-DD date that is not in the past."""
+    try:
+        d = date.fromisoformat(s)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f'"{s}" is not a YYYY-MM-DD date')
+    if d < date.today() - timedelta(1):  # a day of slack: "today" depends on the traveller's time zone
+        raise argparse.ArgumentTypeError(f'{s} is in the past')
+    return s
 
 
 def days(a, b):
@@ -127,24 +136,31 @@ def cmd_search(a):
     legs = [(a.origin, a.dest, a.date)] + ([(a.dest, a.origin, a.ret)] if a.ret else [])
     print(f"{'Round trip' if a.ret else 'One way'} {a.origin} -> {a.dest}, {a.date}{' to ' + a.ret if a.ret else ''}, "
           f"{a.adults} adult(s), {a.cabin}, prices in {a.currency}" + (' (outbound shown; price is the round-trip total)' if a.ret else ''))
-    show(search(legs, 1 if a.ret else 2, a), a.n, a.currency, a.adults)
+    rows = search(legs, 1 if a.ret else 2, a)
+    show(rows, a.n, a.currency, a.adults)
     print(f'\nCheck and book: {link(legs, a.ret)}')
+    return rows is None
 
 
 def cmd_dates(a):
     print(f"Cheapest {'round trips of ' + str(a.stay) + ' days' if a.stay else 'one-way fares'} {a.origin} -> {a.dest}, "
           f"leaving {a.start} to {a.end}, prices in {a.currency}")
     found = []
-    for i, d in enumerate(days(a.start, a.end)):
+    window = days(a.start, a.end)
+    for i, d in enumerate(window):
         if i:
             time.sleep(PAUSE)
         back = str(d + timedelta(a.stay)) if a.stay else None
         legs = [(a.origin, a.dest, str(d))] + ([(a.dest, a.origin, back)] if back else [])
         rows = search(legs, 1 if back else 2, a)
+        if rows is None and not i:  # refused from the first day: do not sit through the back-off for every other day
+            show(None, 0, a.currency, a.adults)
+            print(f'\nCheck and book: {link(legs, back)}')
+            return True
         if rows:
             found.append((rows[0]['price'], d, back, rows[0]))
         print(f"  {d:%a %b %d}{' -> ' + date.fromisoformat(back).strftime('%a %b %d') if back else ''}  "
-              f"{a.currency + ' ' + format(rows[0]['price'], ',.0f') if rows else 'no price shown' if rows == [] else 'not checked (rate limit)'}", flush=True)
+              f"{a.currency + ' ' + format(rows[0]['price'], ',.0f') if rows else 'no price shown' if rows == [] else 'not checked (Google refused)'}", flush=True)
     for price, d, back, r in sorted(found, key=lambda x: x[0])[:3]:
         print(f"\nBest: leave {d:%a %b %d}{', back ' + date.fromisoformat(back).strftime('%a %b %d') if back else ''}  "
               f"{a.currency} {price:,.0f}  {link([(a.origin, a.dest, str(d))], back)}")
@@ -156,11 +172,11 @@ def cmd_multi(a):
         try:
             route, d = spec.split(':')
             src, dst = route.split('-')
-            date.fromisoformat(d)
-        except ValueError:
+            day(d)
+        except (ValueError, argparse.ArgumentTypeError):
             sys.exit(f'"{spec}" should look like YLW-NRT:2027-01-12')
         legs.append((src, dst, d))
-    total, missing = 0.0, []
+    total, missing, refused = 0.0, [], False
     for i, (src, dst, d) in enumerate(legs):
         if i:
             time.sleep(PAUSE)
@@ -172,8 +188,10 @@ def cmd_multi(a):
             total += rows[0]['price']
         else:
             missing.append(f'{src}-{dst}')
+        refused |= rows is None
     print(f"\nFlights total: {a.currency} {total:,.0f} for {len(legs) - len(missing)} of {len(legs)} legs, cheapest fare on each, booked separately."
           + (f" No fare found for {', '.join(missing)}." if missing else ''))
+    return refused
 
 
 def selftest():
@@ -201,6 +219,10 @@ def selftest():
     try:
         urllib.request.urlopen = lambda *x, **k: Resp(throttled)
         assert fetch([('YLW', 'NRT', '2027-01-12')], 2, A) is None, 'throttle page is not "no flights"'
+        urllib.request.urlopen = lambda *x, **k: Resp(")]}'\n\n" + json.dumps([['wrb.fr', None, None, None, None, [9]], ['di', 33]]))
+        assert fetch([('YLW', 'NRT', '2027-01-12')], 2, A) is None, 'a bare error code is a refusal, not "no flights"'
+        urllib.request.urlopen = lambda *x, **k: Resp(")]}'\n\n" + json.dumps([['wrb.fr', None, json.dumps([None, None, None, None])]]))
+        assert fetch([('YLW', 'NRT', '2027-01-12')], 2, A) == [], 'a payload with no rows is a real "no flights"'
         urllib.request.urlopen = lambda *x, **k: Resp(wire)
         assert fetch([('YLW', 'NRT', '2027-01-12')], 2, A)[0]['price'] == 648.0
     finally:
@@ -212,10 +234,10 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     sp = ap.add_subparsers(dest='cmd', required=True)
     p = sp.add_parser('search', help='live fares for one date (and a return date)')
-    p.add_argument('origin'); p.add_argument('dest'); p.add_argument('date'); p.add_argument('--return', dest='ret')
+    p.add_argument('origin'); p.add_argument('dest'); p.add_argument('date', type=day); p.add_argument('--return', dest='ret', type=day)
     p = sp.add_parser('dates', help='cheapest day to leave in a window, for a stay of N days')
     p.add_argument('origin'); p.add_argument('dest')
-    p.add_argument('--from', dest='start', required=True); p.add_argument('--to', dest='end', required=True)
+    p.add_argument('--from', dest='start', type=day, required=True); p.add_argument('--to', dest='end', type=day, required=True)
     p.add_argument('--stay', type=int, help='days away (round trip); omit for one-way')
     p = sp.add_parser('multi', help='price a multi-leg trip, leg by leg')
     p.add_argument('legs', nargs='+', help='YLW-NRT:2027-01-12 NRT-BKK:2027-01-26 ...')
@@ -229,7 +251,8 @@ def main():
     if a.cmd == 'selftest':
         return selftest()
     a.currency = (a.currency or home_currency()).upper()
-    {'search': cmd_search, 'dates': cmd_dates, 'multi': cmd_multi}[a.cmd](a)
+    if {'search': cmd_search, 'dates': cmd_dates, 'multi': cmd_multi}[a.cmd](a):
+        sys.exit(1)  # refused: a caller must not read this as an answer
 
 
 if __name__ == '__main__':

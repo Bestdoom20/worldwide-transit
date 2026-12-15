@@ -29,6 +29,22 @@ def home():
         return None
 
 
+def arg(check, want):
+    """argparse type: the text unchanged if check accepts it, else one line saying what is wanted."""
+    def f(s):
+        try:
+            check(s)
+        except Exception:
+            raise argparse.ArgumentTypeError(f'"{s}" is not {want}')
+        return s
+    return f
+
+
+DATE = arg(lambda s: datetime.strptime(s, '%Y-%m-%d'), 'a YYYY-MM-DD date')
+TIME = arg(lambda s: datetime.strptime(s, '%H:%M'), 'a 24-hour HH:MM time')
+ZONE = arg(ZoneInfo, 'an IANA time zone such as America/Vancouver (on Windows: pip install tzdata)')
+
+
 def zone(tz):
     h = home()
     return ZoneInfo(tz or (h and h['tz']) or 'UTC')
@@ -94,7 +110,7 @@ def show_plan(d, tz, n, ends=()):
         print('No public transport route found in Transitous. Next, find official feeds covering each end:')
         for ll in ends:
             print(f'    python3 gtfs.py feeds {ll}')
-        print('Then see SKILL.md "When there is no route".')
+        print('Then see SKILL.md, "When plan finds no route".')
     for it in its:
         print(f"\nleave {clock(it['startTime'], tz, True)}  arrive {clock(it['endTime'], tz, True)}  "
               f"{mins(it['duration'])}  {it['transfers']} transfer(s)")
@@ -117,7 +133,6 @@ def cmd_home(a):
         return
     if not a.tz:
         sys.exit('Give the time zone too, e.g. home "Kelowna, BC" --tz America/Vancouver --currency CAD')
-    ZoneInfo(a.tz)  # fails loudly on a bad zone name
     hits = get('/v1/geocode', text=a.place)
     if not hits:
         sys.exit(f'No place found for "{a.place}".')
@@ -173,6 +188,13 @@ def selftest():
     assert mins(3720) == '1h02m' and mins(600) == '10 min'
     assert late({'departure': '2026-11-24T16:07:00Z', 'scheduledDeparture': '2026-11-24T16:05:00Z'}, 'departure') == ' (+2 min late)'
     assert place('49.88, -119.49')[0] == '49.88,-119.49'
+    for check, good, bad in ((DATE, '2026-11-24', '24-11-2026'), (TIME, '08:00', '8am'), (ZONE, 'Asia/Tokyo', 'Nope/Zone')):
+        assert check(good) == good
+        try:
+            check(bad)
+        except argparse.ArgumentTypeError:
+            continue
+        raise AssertionError(f'{bad} was accepted')
     print('selftest ok')
 
 
@@ -180,7 +202,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     sp = ap.add_subparsers(dest='cmd', required=True)
     p = sp.add_parser('home', help='show or save the home region')
-    p.add_argument('place', nargs='?'); p.add_argument('--tz', help='IANA zone, e.g. America/Vancouver')
+    p.add_argument('place', nargs='?'); p.add_argument('--tz', type=ZONE, help='IANA zone, e.g. America/Vancouver')
     p.add_argument('--currency', help='ISO code for prices, e.g. CAD')
     p = sp.add_parser('find', help='look up a place or stop')
     p.add_argument('text'); p.add_argument('--stops', action='store_true'); p.add_argument('-n', type=int, default=8)
@@ -191,10 +213,10 @@ def main():
     p.add_argument('stop')
     for name in ('plan', 'next'):
         q = sp.choices[name]
-        q.add_argument('--date', help='YYYY-MM-DD'); q.add_argument('--at', help='HH:MM, leave at or after')
-        q.add_argument('--tz', help='zone for input and output times (default: home zone)')
+        q.add_argument('--date', type=DATE, help='YYYY-MM-DD'); q.add_argument('--at', type=TIME, help='HH:MM, leave at or after')
+        q.add_argument('--tz', type=ZONE, help='zone for input and output times (default: home zone)')
         q.add_argument('-n', type=int, default=5 if name == 'plan' else 10)
-    sp.choices['plan'].add_argument('--arrive-by', help='HH:MM, arrive by')
+    sp.choices['plan'].add_argument('--arrive-by', type=TIME, help='HH:MM, arrive by')
     sp.add_parser('selftest')
     for name in ('plan', 'next', 'find'):
         sp.choices[name].add_argument('--near', help='bias name lookups toward this place (for trips away from home)')

@@ -1,7 +1,6 @@
 # Install Worldwide Transit (instructions for an AI agent)
 
-What this is: a travel planner skill for anywhere in the world: live flight prices and the cheapest days to fly,
-trains, coaches, ferries, city transit with live delays, and driving time and fuel cost. Free, no API key, no setup,
+What this is: a travel planner skill for anywhere in the world: trains, coaches, ferries, city transit with live delays, and driving time and fuel cost. Free, no API key, no setup,
 standard-library Python.
 
 The user handed you this repository and said something like "install this". Install it, ask them one question, check it
@@ -10,7 +9,7 @@ works, and tell them what to ask. They should not have to type a command.
 ## Steps (with a shell)
 
 1. **Install.** Run the installer. It needs `git` and Python 3.9+, puts the skill in `~/.claude/skills` (Claude Code)
-   and/or `~/.agents/skills` (Codex, Gemini CLI and others), and runs both selftests. Success ends with `INSTALL OK`.
+   and/or `~/.agents/skills` (Codex, Gemini CLI and others), and runs the selftests. Success ends with `INSTALL OK`.
    ```bash
    curl -fsSL https://raw.githubusercontent.com/Bestdoom20/worldwide-transit/main/install.sh | sh
    ```
@@ -36,8 +35,7 @@ works, and tell them what to ask. They should not have to type a command.
    lists their local operator, `gtfs.py next <id> "<stop>"` gives exact times. Tell the user which one covers them.
 
 4. **Hand over.** Tell them it is ready and give two or three questions they can ask you, for example "when is the next
-   bus home?", "cheapest week in January to fly to Tokyo for 30 days?", "is it cheaper to drive to Vancouver and fly
-   from there?". From now on follow
+   bus home?", "how do I get to Seattle by train?", "how long is the drive to Calgary and what will gas cost?". From now on follow
    [SKILL.md](SKILL.md) whenever they ask about transit.
 
 ## If you have no shell (a chat-only assistant)
