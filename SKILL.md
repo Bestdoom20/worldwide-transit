@@ -1,6 +1,6 @@
 ---
 name: worldwide-transit
-description: Travel planner for anywhere in the world, free, no API key, no setup. Live flight prices and the cheapest days to fly, trains, intercity coaches, ferries, local buses and metro with transfers and live delays, driving distance, time and fuel cost, and multi-city trips priced leg by leg. Use when the user asks "how do I get from X to Y", "when is the next bus", "cheapest flight to Japan in January", "plan a 30-day trip", "is it cheaper to drive to Vancouver and fly from there", "how long is the drive", "what will gas cost", "Kelowna to Calgary", "route 97", or anything about getting somewhere.
+description: Travel planner for anywhere in the world, free, no API key, no setup. Trains, intercity coaches, ferries, local buses and metro with transfers and live delays, driving distance, time and fuel cost, plus Google Flights links (live fares are blocked by Google as of 2026-12-15). Use when the user asks "how do I get from X to Y", "when is the next bus", "cheapest flight to Japan in January", "plan a 30-day trip", "is it cheaper to drive to Vancouver and fly from there", "how long is the drive", "what will gas cost", "Kelowna to Calgary", "route 97", or anything about getting somewhere.
 license: MIT
 compatibility: Python 3.9+ (standard library only). Needs internet access to api.transitous.org, www.google.com, valhalla1.openstreetmap.de, router.project-osrm.org, share.mobilitydata.org, storage.googleapis.com and operators' feed hosts. Linux, macOS, Windows (on Windows run `pip install tzdata` once).
 ---
@@ -32,6 +32,10 @@ It steers place lookups, sets the time zone, and sets the currency for flight pr
 
 ## Flights
 
+**Expect `BLOCKED`.** As of 2026-12-15 Google refuses these requests. When the script prints `BLOCKED` (exit code 1): say
+flight prices are unavailable, give the link it prints, and carry on with the rest of the plan. Never report it as "no
+flights", never loop on it, and never disguise the request to get around the block. The commands below apply if access returns.
+
 Use IATA airport codes. Join several airports with commas to search them together (`NRT,HND` for Tokyo, `YVR,YLW`).
 
 ```bash
@@ -44,7 +48,6 @@ Options: `--adults N`, `--cabin economy|premium|business|first`, `--stops any|0|
 
 - Round-trip prices are the total for the round trip; the outbound flights are listed.
 - `dates` makes one request per day (31 days at most, about 2 seconds each). Tell the user it takes a minute.
-- "refusing requests right now (rate limit)" is NOT "no flights". Wait a few minutes, then retry once.
 - Prices move hour to hour and between searches. Always give the "Check and book" link, and say prices are what Google Flights showed at that moment.
 
 ## Ground: trains, coaches, ferries, buses
@@ -96,7 +99,8 @@ This skill never books or pays. It finds and compares; the user books through th
 
 ## Limits (say them when they matter)
 
-- Flight prices come from Google Flights' public web data, which has no official API: Google may throttle or change it. Treat results as a strong lead, then confirm on the link.
+- Flight prices: blocked by Google today, no official API. Give the link.
+- Transitous is for non-commercial use; show its source link, https://transitous.org/sources/, when you publish its results.
 - Ground coverage is whatever operators publish as open data: strong across Europe, North America, Japan and Australia, patchy for private coaches and parts of South Asia and Africa.
 - The routing and transit servers are free community services: one request per question, no loops beyond `dates`.
 

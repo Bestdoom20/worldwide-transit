@@ -4,7 +4,7 @@
 
 # Worldwide Transit
 
-### Flights, trains, coaches, ferries, transit and driving, priced and timed door to door. Hand it to your agent.
+### Trains, coaches, ferries, transit and driving, timed door to door, anywhere in the world. Hand it to your agent.
 
 [![selftest](https://img.shields.io/github/actions/workflow/status/Bestdoom20/worldwide-transit/selftest.yml?branch=main&label=selftest&style=for-the-badge&labelColor=0d1117&color=e8442e)](.github/workflows/selftest.yml)
 [![License](https://img.shields.io/badge/license-MIT-e8442e?style=for-the-badge&labelColor=0d1117)](LICENSE)
@@ -16,21 +16,25 @@
 
 </div>
 
+> **Flight prices are down (checked 2026-12-15).** Google now blocks the request `flights.py` makes. The script says
+> `BLOCKED` and gives you the Google Flights link to open yourself. Everything else works. Getting past the block would
+> mean disguising the script as a browser, which this project does not do.
+
 ## Overview
 
 Worldwide Transit is an agent travel planner for anywhere in the world. Install it with one line, tell your agent your
-city, and ask what you would ask a travel agent: the cheapest week in January to fly to Tokyo for 30 days, whether
-driving to Vancouver and flying from there beats flying from home, a month-long trip across Asia priced leg by leg, or
-just the next bus. Every price and time comes from live data at the moment you ask, never from memory.
+city, and ask: how do I get from Vancouver to Seattle by train or coach, how long is the drive and what will the fuel
+cost, which ferry makes the connection, or just when is the next bus. Every time comes from live data at the moment you
+ask, never from memory.
 
 ## What it does
 
-- **Flights:** live fares, the cheapest day to leave for a stay of N days, and multi-city trips priced leg by leg.
 - **Ground:** trains, intercity coaches, ferries, city buses and metro, with transfers and live delays where published.
-- **Driving:** distance, time and fuel cost for any road trip, so "drive part way, then fly" can be compared properly.
+- **Driving:** distance, time and fuel cost for any road trip, so driving can be compared with the train or coach.
 - **Door to door:** your agent joins the legs into one plan with total time and the total of everything it could price.
 - **Honest money:** only real prices with their source. Anything it cannot price is listed as "not priced", never guessed.
 - **No setup:** no API keys, no accounts, no dependencies. Works with Claude Code, Codex, Gemini CLI and any skills harness.
+- **Flights:** a ready-made Google Flights link for your dates. Live fares when Google allows the request, which it does not today.
 - **Never books:** it finds and compares; you book through the links it gives.
 
 ## How it works
@@ -38,7 +42,7 @@ just the next bus. Every price and time comes from live data at the moment you a
 ```mermaid
 flowchart LR
     Q([You ask<br/>your agent]) --> B[BRIEF<br/>where, when,<br/>how long]
-    B --> F[FLIGHTS<br/>cheapest days,<br/>live fares]
+    B --> F[FLIGHTS<br/>Google Flights<br/>link]
     B --> G[GROUND<br/>trains, coaches,<br/>ferries, transit]
     B --> D[DRIVE<br/>distance, time,<br/>fuel]
     F --> P([Plan<br/>time + cost<br/>+ book links])
@@ -52,7 +56,7 @@ flowchart LR
 
 | Script | Source | What it answers |
 |---|---|---|
-| `flights.py` | Google Flights public web data | live fares, cheapest days to fly, multi-city legs |
+| `flights.py` | Google Flights public web data | a link for your dates; live fares are blocked by Google today |
 | `transit.py` | [Transitous](https://transitous.org) | trains, coaches, ferries, buses and metro with transfers and live delays |
 | `gtfs.py` | [Mobility Database](https://mobilitydatabase.org) | exact times from 1,809 official timetable feeds when Transitous lacks a region |
 | `drive.py` | [Valhalla](https://valhalla.github.io/valhalla/) and OSRM on OpenStreetMap | driving distance, time and fuel |
@@ -92,7 +96,7 @@ Another folder: `sh install.sh /path/to/skills`.
 
 All output below is real, run on 2026-11-20 and 2026-11-21, with some lines trimmed.
 
-The cheapest week to leave for 30 days in Japan:
+Flights, from before Google's block (2026-11-20), kept to show the output if access returns:
 
 ```
 $ python3 flights.py dates YLW NRT,HND --from 2027-01-10 --to 2027-01-16 --stay 30
@@ -179,13 +183,14 @@ FEED EXPIRED: it ends 20231230, so it has no times for 2026-11-20. Use the opera
 
 ## Limits
 
-- **Flight prices** come from Google Flights' public web data, which has no official API. Google throttles bursts (the
-  script backs off and says "rate limit" rather than "no flights") and may change the format. Prices move by the hour:
-  treat them as a strong lead and confirm on the link.
+- **Flight prices** are blocked by Google as of 2026-12-15. There is no official API for them. The script prints
+  `BLOCKED` and exits 1, so an agent cannot mistake the block for "no flights".
 - **Ground coverage** is whatever operators publish as open data: strong across Europe, North America, Japan and
   Australia, patchy for private coaches and parts of South Asia and Africa.
 - **Drive times** are at typical road speeds, before traffic, stops and border waits. Drives over 1,500 km use OSRM,
   whose times run 10 to 25 percent long, and the output says so.
+- **Non-commercial only for transit.** The code is MIT, but Transitous, the free service behind `transit.py`, allows
+  open-source, non-commercial, light use only ([its policy](https://transitous.org/api/)).
 - **Not priced:** hotels, parking, transit fares and visas. Your agent looks these up on the web and cites them, or lists
   them as not priced.
 
@@ -224,8 +229,8 @@ All four run offline, and CI runs them on Python 3.9 and 3.13 on every push.
 ## Links
 
 - **Agent skill:** [SKILL.md](SKILL.md) · agent install steps: [AGENTS.md](AGENTS.md)
-- **Data:** [Transitous](https://transitous.org) (operators' open feeds and OpenStreetMap) · [Mobility Database](https://mobilitydatabase.org) · [Valhalla](https://valhalla.github.io/valhalla/) and [OSRM](https://project-osrm.org) on OpenStreetMap
-- **Credits:** flight request format from [fli](https://github.com/punitarani/fli) (MIT), see [NOTICE](NOTICE)
+- **Data:** [Transitous](https://transitous.org) ([its sources](https://transitous.org/sources/)) · © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors · [Mobility Database](https://mobilitydatabase.org) · [Valhalla](https://valhalla.github.io/valhalla/) and [OSRM](https://project-osrm.org) on OpenStreetMap
+- **Credits:** flight request format from [fli](https://github.com/punitarani/fli) (MIT), full licence text and data terms in [NOTICE](NOTICE)
 
 ## How this was built
 
